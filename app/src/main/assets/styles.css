@@ -22,3 +22,8 @@
 .player-hud i{display:block;height:100%;width:50%;background:#a98bff}
 .player-hud b{font-size:12px}
 @media(max-width:560px){.player-top{padding-left:10px;padding-right:10px}.control-row{gap:6px}.control-row button,.control-row select{padding:8px 9px}.adjust-row{gap:10px}}
+
+
+.player-top.dimmed,.player-controls.dimmed{opacity:0;pointer-events:none;transition:opacity .2s}
+.player-top,.player-controls{transition:opacity .2s}
+.player-layer.landscape .player-controls{padding-left:5vw;padding-right:5vw}
