@@ -1,89 +1,39 @@
-const IA="https://archive.org/advancedsearch.php";
-const COMMONS="https://commons.wikimedia.org/w/api.php";
 const $=id=>document.getElementById(id);
-const grid=$("movieGrid"),statusEl=$("status"),countEl=$("resultCount"),titleEl=$("sectionTitle"),playerLayer=$("playerLayer"),video=$("video");
-let deferredInstall=null,currentQuery="",currentKind="all",currentPage=1,lastResults=[],activeItem=null;
-function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function setStatus(s){statusEl.textContent=s;statusEl.hidden=false}
-function readStore(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}}
-function writeStore(k,v){localStorage.setItem(k,JSON.stringify(v))}
-function itemKey(d){return d.provider==="archive"?"ia:"+d.identifier:d.provider==="commons"?"commons:"+d.pageid:String(d.id)}
-function isSaved(d){return readStore("xy_favs").some(x=>x.key===itemKey(d))}
-function saveHistory(d){let a=readStore("xy_history").filter(x=>x.key!==itemKey(d));a.unshift({key:itemKey(d),title:d.title,year:d.year||"",provider:d.provider,url:d.url||"",identifier:d.identifier||"",pageid:d.pageid||0,license:d.license||"",poster:d.poster||"",kindLabel:d.kindLabel||"开放影像"});writeStore("xy_history",a.slice(0,80))}
-function toggleFavorite(d){let a=readStore("xy_favs"),k=itemKey(d);if(a.some(x=>x.key===k))a=a.filter(x=>x.key!==k);else a.unshift({key:k,title:d.title,year:d.year||"",provider:d.provider,url:d.url||"",identifier:d.identifier||"",pageid:d.pageid||0,license:d.license||"",poster:d.poster||"",kindLabel:d.kindLabel||"开放影像"});writeStore("xy_favs",a);renderLocal()}
-function localItem(x){return {...x,provider:x.provider||"archive"}}
-function renderLocal(which="favs"){const a=readStore(which==="history"?"xy_history":"xy_favs").map(localItem);grid.innerHTML="";titleEl.textContent=which==="history"?"最近播放":"我的收藏";statusEl.hidden=!!a.length; if(!a.length)setStatus(which==="history"?"还没有播放记录。":"还没有收藏影片。");countEl.textContent=a.length+" 条";a.forEach(d=>grid.appendChild(makeCard(d)));lastResults=a}
-function labelKind(kind){return ({all:"全部",movie:"电影",tv:"电视剧",variety:"综艺",animation:"动漫",documentary:"纪录片"})[kind]||"开放影像"}
-function makeCard(d){
- const card=document.createElement("article");card.className="movie-card";
- const poster=d.poster||"";
- const tag=d.provider==="commons"?"维基共享资源":"Internet Archive";
- card.innerHTML='<div class="poster">'+(poster?'<img loading="lazy" src="'+esc(poster)+'" alt="">':'<span class="poster-fallback">▶</span>')+'<span class="license-tag">'+tag+'</span></div><div class="card-body"><div class="card-title">'+esc(d.title||"未命名")+'</div><div class="card-sub">'+esc(d.year||"年份未知")+' · '+esc(d.kindLabel||"开放影像")+'</div><span class="play-label">查看授权并尝试播放</span><button class="fav-btn" type="button">'+(isSaved(d)?"★ 已收藏":"☆ 收藏")+'</button></div>';
- const img=card.querySelector("img");if(img)img.onerror=()=>{img.remove();const f=document.createElement("span");f.className="poster-fallback";f.textContent="▶";card.querySelector(".poster").append(f)};
- card.querySelector(".fav-btn").onclick=e=>{e.stopPropagation();toggleFavorite(d);e.currentTarget.textContent=isSaved(d)?"★ 已收藏":"☆ 收藏"};
- card.onclick=()=>openItem(d);return card
+const grid=$("movieGrid"),statusBox=$("status");
+let currentKind="all",currentQuery="",items=[],active=null,mode="search";
+const getToken=()=>localStorage.getItem("xy_tmdb_token")||"";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store=(k)=>{try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}};
+const key=x=>x.source+":"+x.id;
+const image=x=>x.poster||"";
+const year=x=>(x.date||"").slice(0,4);
+function normalize(source,d){
+ if(source==="tmdb")return {source,id:d.id,title:d.title||d.name||"未知",date:d.release_date||d.first_air_date||"",overview:d.overview||"",poster:d.poster_path?"https://image.tmdb.org/t/p/w500"+d.poster_path:"",score:d.vote_average?d.vote_average.toFixed(1):"",type:d.media_type||d.type||"movie",origin:"https://www.themoviedb.org/"+(d.media_type||d.type||"movie")+"/"+d.id,raw:d};
+ if(source==="tvmaze")return {source,id:d.id,title:d.name,date:d.premiered||"",overview:(d.summary||"").replace(/<[^>]*>/g," "),poster:d.image?.medium||"",score:d.rating?.average||"",type:"tv",origin:d.url,raw:d};
+ if(source==="jikan")return {source,id:d.mal_id,title:d.title_chinese||d.title||d.title_english||"未知",date:d.aired?.from||"",overview:d.synopsis||"",poster:d.images?.jpg?.large_image_url||d.images?.jpg?.image_url||"",score:d.score||"",type:"anime",origin:d.url,raw:d};
+ if(source==="archive")return {source,id:d.identifier,title:Array.isArray(d.title)?d.title[0]:(d.title||d.identifier),date:d.year||"",overview:d.description||"",poster:"https://archive.org/services/img/"+encodeURIComponent(d.identifier),score:"",type:"open",origin:"https://archive.org/details/"+encodeURIComponent(d.identifier),license:d.licenseurl||"",raw:d};
 }
-function iaQuery(q,kind){
- const lic='(licenseurl:*publicdomain* OR licenseurl:*creativecommons.org*)';
- let base='mediatype:movies AND '+lic;
- if(kind==="documentary")base+=' AND subject:documentary';
- if(kind==="animation")base+=' AND (subject:animation OR subject:cartoon OR subject:anime)';
- if(kind==="variety")base+=' AND (subject:television OR subject:variety OR subject:performance)';
- if(kind==="tv")base+=' AND (subject:television OR subject:tv OR subject:series)';
- if(q){const clean=q.replace(/[+\\-&|!(){}\[\]^"~*?:\\/]/g," ").trim().replace(/\s+/g," ");if(clean)base+=' AND (title:('+clean+') OR description:('+clean+') OR subject:('+clean+'))'}
- return base
-}
-async function archiveSearch(q,kind,page){
- const params=new URLSearchParams({q:iaQuery(q,kind),fl:"identifier,title,year,creator,description,licenseurl,subject",rows:"40",page:String(page),output:"json",sort:"downloads desc"});
- const r=await fetch(IA+"?"+params);if(!r.ok)throw Error("Internet Archive 暂时无法访问（"+r.status+"）");
- const data=await r.json();return (data.response?.docs||[]).map(d=>({provider:"archive",identifier:d.identifier,title:Array.isArray(d.title)?d.title[0]:(d.title||d.identifier),year:d.year||"年份未知",poster:"https://archive.org/services/img/"+encodeURIComponent(d.identifier),kindLabel:labelKind(kind)==="全部"?"开放影视":labelKind(kind),license:d.licenseurl||"",url:"https://archive.org/details/"+encodeURIComponent(d.identifier)}))
-}
-async function commonsSearch(q,kind,page){
- let term=q||"public domain film";
- if(kind==="animation")term+=" animation";
- if(kind==="documentary")term+=" documentary";
- if(kind==="variety")term+=" performance";
- if(kind==="tv")term+=" television";
- const params=new URLSearchParams({action:"query",format:"json",formatversion:"2",origin:"*",generator:"search",gsrsearch:"filemime:video/mp4 "+term,gsrnamespace:"6",gsrlimit:"30",gsroffset:String((page-1)*30),prop:"imageinfo",iiprop:"url|extmetadata",iiurlwidth:"420"});
- const r=await fetch(COMMONS+"?"+params);if(!r.ok)throw Error("Wikimedia Commons 暂时无法访问（"+r.status+"）");
- const data=await r.json();return (data.query?.pages||[]).map(p=>{const ii=p.imageinfo?.[0]||{},m=ii.extmetadata||{},license=m.LicenseShortName?.value||m.UsageTerms?.value||"",author=m.Artist?.value||"",desc=m.ImageDescription?.value||"";return {provider:"commons",pageid:p.pageid,title:(p.title||"").replace(/^File:/,"").replace(/\.[^.]+$/,"").replace(/_/g," "),year:"开放影像",poster:ii.thumburl||"",url:ii.descriptionurl||("https://commons.wikimedia.org/wiki/"+encodeURIComponent(p.title)),videoUrl:ii.url||"",license,author,description:desc,kindLabel:"开放视频"}}).filter(x=>x.videoUrl&&/^(CC0|CC BY|CC BY-SA|Public domain|公有领域)/i.test(x.license))
-}
-async function searchMovies(q,label,kind="all",page=1){
- currentQuery=q;currentKind=kind;currentPage=page;grid.innerHTML="";countEl.textContent="";titleEl.textContent=label||"搜索结果";setStatus("正在搜索免费公开影视资源…");
- const jobs=[archiveSearch(q,kind,page).then(data=>({type:"archive",data})).catch(e=>({type:"error",error:e.message})),commonsSearch(q,kind,page).then(data=>({type:"commons",data})).catch(e=>({type:"error",error:e.message}))];
- const settled=await Promise.all(jobs),ar=settled.find(x=>x.type==="archive")?.data||[],co=settled.find(x=>x.type==="commons")?.data||[];
- const seen=new Set();lastResults=[...ar,...co].filter(x=>{const k=(x.title||"").toLowerCase();if(seen.has(k))return false;seen.add(k);return true});
- if(!lastResults.length){const errs=settled.filter(x=>x.error).map(x=>x.error);setStatus(errs.length?"暂时没有搜到结果。"+errs.join("；"):"没有找到符合当前授权筛选的结果。可尝试英文原名、简称或更宽泛的关键词。");return}
- statusEl.hidden=true;countEl.textContent="本页 "+lastResults.length+" 条";lastResults.forEach(d=>grid.appendChild(makeCard(d)));
-}
-async function openItem(d){
- activeItem=d;saveHistory(d);playerLayer.hidden=false;document.body.style.overflow="hidden";
- $("playerTitle").textContent=d.title;$("detailTitle").textContent=d.title;$("detailMeta").textContent=(d.year||"年份未知")+" · "+(d.kindLabel||"开放影视")+" · "+(d.provider==="commons"?"Wikimedia Commons":"Internet Archive");
- $("detailDesc").textContent=d.description?d.description.replace(/<[^>]*>/g," ").slice(0,700):"正在核验来源信息…";
- $("sourceLink").href=d.url||("https://archive.org/details/"+encodeURIComponent(d.identifier||""));$("sourceLink").textContent="查看原始来源与授权信息 ↗";
- $("favoriteBtn").textContent=isSaved(d)?"★ 已收藏":"☆ 收藏";$("favoriteBtn").onclick=()=>{$("favoriteBtn").textContent=toggleFavoriteAndLabel(d)};
- $("playStatus").textContent="正在确认授权信息和视频文件…";video.pause();video.removeAttribute("src");video.load();
- try{
-  let src="",lic=d.license||"",description=d.description||"";
-  if(d.provider==="commons"){
-   src=d.videoUrl;
-   if(!src||! /^(CC0|CC BY|CC BY-SA|Public domain|公有领域)/i.test(lic))throw Error("未能确认该文件符合当前开放授权筛选。");
-  }else{
-   const r=await fetch("https://archive.org/metadata/"+encodeURIComponent(d.identifier));if(!r.ok)throw Error("无法读取 Internet Archive 文件信息");const m=await r.json();lic=m.metadata?.licenseurl||lic;description=m.metadata?.description||description;
-   if(!/publicdomain|creativecommons\.org\/licenses/i.test(lic))throw Error("该条目的授权标记无法确认，不提供直接播放。");
-   const fs=(m.files||[]).filter(f=>f.name&&/\.(mp4|webm|ogv)$/i.test(f.name)&&!f.private&&Number(f.size||0)>0).sort((a,b)=>Number(b.size||0)-Number(a.size||0));
-   if(!fs.length)throw Error("未找到 MP4、WebM 或 OGV 视频文件。");
-   const f=fs[0];src="https://archive.org/download/"+encodeURIComponent(d.identifier)+"/"+f.name.split("/").map(encodeURIComponent).join("/");
-  }
-  video.src=src;video.load();video.play().catch(()=>{});$("detailDesc").textContent=String(description||"暂无简介").replace(/<[^>]*>/g," ").slice(0,700);$("detailMeta").textContent=(d.year||"年份未知")+" · "+(d.kindLabel||"开放影视")+" · 授权："+lic;$("playStatus").textContent="已找到视频地址。若无法播放，可能是格式、跨域或源站访问限制，可打开原始来源查看。";
- }catch(e){$("detailDesc").textContent=e.message;$("playStatus").textContent="未能确认可直接播放的文件。请查看原始来源和授权说明。"}
-}
-function toggleFavoriteAndLabel(d){toggleFavorite(d);return isSaved(d)?"★ 已收藏":"☆ 收藏"}
-function closePlayer(){video.pause();video.removeAttribute("src");video.load();playerLayer.hidden=true;document.body.style.overflow=""}
-$("closePlayer").onclick=closePlayer;
-$("searchForm").onsubmit=e=>{e.preventDefault();const q=$("searchInput").value.trim();searchMovies(q,q?"搜索："+q:"精选开放影视",currentKind,1)};
-document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{document.querySelectorAll(".chip").forEach(x=>x.classList.remove("active"));b.classList.add("active");searchMovies($("searchInput").value.trim(),b.textContent+" · 搜索结果",b.dataset.kind||"all",1)});
-$("favoritesBtn").onclick=()=>renderLocal("favs");$("historyBtn").onclick=()=>renderLocal("history");$("homeBtn").onclick=()=>searchMovies("","精选开放影视","all",1);
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;const b=$("installBtn");b.hidden=false;b.onclick=async()=>{deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;b.hidden=true}});
-if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
-searchMovies("","精选开放影视","all",1);
+async function json(url,headers={}){const r=await fetch(url,{headers});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
+async function tmdbSearch(q,kind){const token=getToken();if(!token)return [];let path=kind==="tv"?"search/tv":kind==="movie"?"search/movie":"search/multi";const d=await json("https://api.themoviedb.org/3/"+path+"?query="+encodeURIComponent(q)+"&language=zh-CN&page=1",{Authorization:"Bearer "+token,accept:"application/json"});return (d.results||[]).filter(x=>x.media_type!=="person").map(x=>normalize("tmdb",x))}
+async function tvmazeSearch(q){const d=await json("https://api.tvmaze.com/search/shows?q="+encodeURIComponent(q));return d.map(x=>normalize("tvmaze",x.show))}
+async function jikanSearch(q){const d=await json("https://api.jikan.moe/v4/anime?q="+encodeURIComponent(q)+"&limit=18&sfw=true");return (d.data||[]).map(x=>normalize("jikan",x))}
+async function archiveSearch(q){const query='mediatype:movies AND (licenseurl:*publicdomain* OR licenseurl:*creativecommons.org*)'+(q?' AND (title:('+q.replace(/[^\p{L}\p{N} ]/gu," ")+') OR description:('+q.replace(/[^\p{L}\p{N} ]/gu," ")+'))':'');const u="https://archive.org/advancedsearch.php?"+new URLSearchParams({q:query,fl:"identifier,title,year,description,licenseurl",rows:"18",output:"json",sort:"downloads desc"});const d=await json(u);return (d.response?.docs||[]).map(x=>normalize("archive",x))}
+function filterKind(a,k){if(k==="all")return a;if(k==="movie")return a.filter(x=>x.type==="movie"||x.type==="open");if(k==="tv"||k==="variety"||k==="documentary")return a.filter(x=>x.type==="tv");if(k==="anime")return a.filter(x=>x.type==="anime");if(k==="open")return a.filter(x=>x.source==="archive");return a}
+function unique(a){const s=new Set();return a.filter(x=>{const k=(x.title||"").toLowerCase()+"|"+x.date.slice(0,4);if(s.has(k))return false;s.add(k);return true})}
+function fav(x){return store("xy_favs").some(y=>key(y)===key(x))}
+function render(a,title){items=a;grid.innerHTML="";$("sectionTitle").textContent=title;$("resultCount").textContent=a.length+" 条";statusBox.hidden=!!a.length;if(!a.length){statusBox.hidden=false;statusBox.textContent="没有找到结果。可以换关键词，或在设置中配置 TMDB 以扩充电影目录。";return}a.forEach(x=>{const el=document.createElement("article");el.className="movie-card";el.innerHTML='<div class="poster">'+(image(x)?'<img loading="lazy" src="'+esc(image(x))+'">':'<div class="poster-fallback">▶</div>')+'<span class="poster-badge">'+esc(x.source.toUpperCase())+'</span></div><div class="card-title">'+esc(x.title)+'</div><div class="card-sub">'+esc(year(x)||"年份未知")+'</div><div class="card-score">'+(x.score?"评分 "+esc(x.score):"影视资料")+'</div>';const im=el.querySelector("img");if(im)im.onerror=()=>{im.remove();el.querySelector(".poster").insertAdjacentHTML("afterbegin",'<div class="poster-fallback">▶</div>')};el.onclick=()=>openDetail(x);grid.append(el)})}
+async function search(q="",kind=currentKind){currentQuery=q;currentKind=kind;mode="search";grid.innerHTML="";statusBox.hidden=false;statusBox.textContent="正在从多个影视目录搜索…";let jobs=[];if(kind==="all"||kind==="movie"||kind==="tv")jobs.push(tmdbSearch(q,kind).catch(()=>[]));if(kind==="all"||kind==="tv"||kind==="variety"||kind==="documentary")jobs.push(tvmazeSearch(q).catch(()=>[]));if(kind==="all"||kind==="anime")jobs.push(jikanSearch(q).catch(()=>[]));if(kind==="all"||kind==="movie"||kind==="open")jobs.push(archiveSearch(q).catch(()=>[]));const result=await Promise.all(jobs);const all=unique(filterKind(result.flat(),kind));render(all,q?"搜索："+q:"多源影视发现");}
+function renderSaved(k){mode=k;const a=store(k==="fav"?"xy_favs":"xy_history");render(a,k==="fav"?"我的收藏":"观看记录")}
+function openDetail(x){active=x;let history=store("xy_history").filter(y=>key(y)!==key(x));history.unshift(x);localStorage.setItem("xy_history",JSON.stringify(history.slice(0,100)));$("detailLayer").hidden=false;$("detailTitle").textContent=x.title;$("detailSource").textContent=x.source.toUpperCase()+" · 影视资料";$("detailMeta").textContent=[year(x)||"年份未知",x.type==="anime"?"动漫":x.type==="tv"?"电视剧":x.type==="open"?"开放影视":"电影",x.score?"评分 "+x.score:""].filter(Boolean).join(" · ");$("detailOverview").textContent=x.overview||"暂无简介。";$("detailHero").innerHTML=x.poster?'<img src="'+esc(x.poster)+'">':'<div class="poster-fallback">▶</div>';$("officialLink").href="https://www.justwatch.com/us/search?q="+encodeURIComponent(x.title);$("originLink").href=x.origin||"#";$("detailFav").textContent=fav(x)?"★ 已收藏":"☆ 收藏";$("detailFav").onclick=()=>toggleFav(x);$("openPlayerBox").hidden=true;$("video").pause();$("video").removeAttribute("src");$("video").load();if(x.source==="archive")checkArchive(x)}
+function toggleFav(x){let a=store("xy_favs");a=fav(x)?a.filter(y=>key(y)!==key(x)):[x,...a];localStorage.setItem("xy_favs",JSON.stringify(a));$("detailFav").textContent=fav(x)?"★ 已收藏":"☆ 收藏"}
+async function checkArchive(x){$("openPlayerBox").hidden=false;$("playNotice").textContent="核验来源授权与视频文件…";try{const m=await json("https://archive.org/metadata/"+encodeURIComponent(x.id));const license=m.metadata?.licenseurl||x.license;if(!/publicdomain|creativecommons\.org\/licenses/i.test(license))throw Error("授权标记不足，暂不提供内嵌播放");const files=(m.files||[]).filter(f=>/\.(mp4|webm|ogv)$/i.test(f.name||"")&&!f.private&&Number(f.size||0)>0).sort((a,b)=>Number(b.size||0)-Number(a.size||0));if(!files.length)throw Error("该条目没有可识别的视频文件");const f=files[0],src="https://archive.org/download/"+encodeURIComponent(x.id)+"/"+f.name.split("/").map(encodeURIComponent).join("/");$("video").src=src;$("playNotice").textContent="已找到开放授权视频；如不能播放，请打开来源网页。"}catch(e){$("playNotice").textContent=e.message+"。可点击资料来源查看原始页面。"}}
+$("searchForm").onsubmit=e=>{e.preventDefault();search($("searchInput").value.trim(),currentKind)};
+$("categoryNav").querySelectorAll("button").forEach(b=>b.onclick=()=>{$("categoryNav").querySelectorAll("button").forEach(x=>x.classList.remove("active"));b.classList.add("active");search($("searchInput").value.trim(),b.dataset.kind)});
+$("homeBtn").onclick=()=>{currentKind="all";$("searchInput").value="";$("categoryNav").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x.dataset.kind==="all"));search("", "all")};
+$("favBtn").onclick=()=>renderSaved("fav");$("historyBtn").onclick=()=>renderSaved("history");
+$("detailBack").onclick=()=>{$("detailLayer").hidden=true;$("video").pause()};
+$("settingsBtn").onclick=()=>{$("settingsLayer").hidden=false;$("tmdbToken").value=getToken()};
+$("settingsBack").onclick=()=>$("settingsLayer").hidden=true;
+$("saveToken").onclick=()=>{const v=$("tmdbToken").value.trim();if(v)localStorage.setItem("xy_tmdb_token",v);else localStorage.removeItem("xy_tmdb_token");$("settingsLayer").hidden=true;search(currentQuery,currentKind)};
+$("clearToken").onclick=()=>{$("tmdbToken").value="";localStorage.removeItem("xy_tmdb_token");$("settingsLayer").hidden=true;search(currentQuery,currentKind)};
+search("","all");
