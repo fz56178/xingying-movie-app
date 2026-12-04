@@ -1,23 +1,22 @@
-# 星影影视 1.0
+# 星影影视 2.0（开发版）
 
-这是一个面向 Android 手机的深色主题网页 App 原型，支持开放影视搜索、分类、详情与 MP4 在线播放尝试。
+## 本版方向
+- 影片资料目录与真实视频文件分离，避免把海报/影片条目误标为可播放。
+- 支持 TMDB 电影/电视剧多类型检索与中文语言参数；TMDB Token 由用户在 App 内输入，保存在本机 localStorage。
+- Internet Archive 作为开放影视源，播放前检查单条目授权元数据和视频文件格式。
+- 没有核验到合法可播放文件时，只显示来源页面，不提供假播放。
 
-## 资源与版权说明
-影视目录来自 Internet Archive。程序只初步筛选带有 public domain 或 Creative Commons 授权标记的条目，并在播放前再次检查。元数据可能由上传者填写，初筛不构成法律审核；请逐条打开来源页面核验授权、地域限制和商业使用条件。公开可访问不等于允许任意使用。本项目不抓取盗版站点，也不提供未经授权的付费内容。部分条目没有 MP4 或可能无法播放。
+## 重要限制
+TMDB 提供影片资料和观看渠道信息，不提供影视视频流。TMDB API 非商业使用需按官方要求署名；商业用途需联系 TMDB 获取授权。用户需要自行申请 API Read Access Token，在 App 顶部“目录设置”中填写。Token 只保存在当前设备，不要公开分享。
+国内外热门电影、电视剧、综艺和动漫的资料目录可以逐步扩充，但这不代表存在免费合法的在线播放源。播放源必须逐条核验。
 
-## Android 安装
-部署到 HTTPS 网站后，用 Android Chrome 打开网址，菜单中选择“安装应用”或“添加到主屏幕”。本项目使用 GitHub Actions 自动部署到 GitHub Pages。
+## 当前接入
+- TMDB：电影/电视剧多类型搜索、中文语言结果、影片资料页、观看渠道查询（需 Token）。
+- Internet Archive：开放影视搜索、元数据与授权标记检查、MP4/WebM/OGV 文件检测。
+- Android：WebView 加载本地前端资源，GitHub Actions 构建 APK。
 
-## GitHub Pages
-仓库 Settings → Pages，确认 Build and deployment 的 Source 为 GitHub Actions。提交到 main 后会触发工作流；完成后网址为 https://fz56178.github.io/xingying-movie-app/ 。
-
-## 文件
-- index.html：页面结构
-- styles.css：深色界面样式
-- app.js：搜索、授权初筛与播放器
-- manifest.webmanifest：安装信息
-- sw.js：静态资源缓存
-- .github/workflows/pages.yml：自动部署流程
-
-## 后续
-可继续增加人工审核目录、收藏、观看历史、字幕与清晰度选择，以及授权资源管理后台。
+## 下一阶段
+1. 增加多个合法开放视频目录与统一资源适配器。
+2. 增加搜索分页、筛选、收藏、历史记录和播放错误诊断。
+3. 对接可合法公开使用的国内资源目录；不抓取未经授权的盗版源。
+4. 完成 Android 真机测试，核验网络、视频解码、横屏与返回键。
