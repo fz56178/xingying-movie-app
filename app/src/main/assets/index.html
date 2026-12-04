@@ -2,9 +2,9 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d13"><title>星影 · 影视聚合</title><link rel="stylesheet" href="./styles.css"></head>
 <body><header class="topbar"><div class="brand"><span class="brand-mark">✦</span><span>星影<span class="brand-light">聚合</span></span><small>V2.0</small></div><button id="settingsBtn" class="icon-btn">⚙ 设置</button></header>
 <main>
-<section class="hero"><div class="hero-copy"><div class="eyebrow">ONE APP · MULTI CATALOGS</div><h1>想看的，<em>一搜就有。</em></h1><p>电影 · 剧集 · 动漫 · 综艺 · 纪录片</p></div><div class="hero-graphic"><div class="ring"></div><span>▶</span></div></section>
+
 <form id="searchForm" class="search-wrap"><span>⌕</span><input id="searchInput" placeholder="搜索中文名 / 英文名 / 关键词" autocomplete="off"><button type="submit">搜索</button></form>
-<nav id="categoryNav" class="chips"><button class="chip active" data-kind="all">综合</button><button class="chip" data-kind="movie">电影</button><button class="chip" data-kind="tv">电视剧</button><button class="chip" data-kind="anime">动漫</button><button class="chip" data-kind="variety">综艺</button><button class="chip" data-kind="documentary">纪录片</button><button class="chip" data-kind="open">免费片源</button></nav>
+<div id="hotWords" class="chips hot-words"><span>热门：</span><button data-hot="流浪地球">流浪地球</button><button data-hot="狂飙">狂飙</button><button data-hot="庆余年">庆余年</button><button data-hot="星际穿越">星际穿越</button><button data-hot="三体">三体</button></div><nav id="categoryNav" class="chips"><button class="chip active" data-kind="all">综合</button><button class="chip" data-kind="movie">电影</button><button class="chip" data-kind="tv">电视剧</button><button class="chip" data-kind="anime">动漫</button><button class="chip" data-kind="variety">综艺</button><button class="chip" data-kind="documentary">纪录片</button><button class="chip" data-kind="open">免费片源</button></nav>
 <div class="quick-nav"><button id="homeBtn">发现</button><button id="favBtn">我的收藏</button><button id="historyBtn">观看记录</button></div>
 <section class="section-head"><div><div class="eyebrow" id="sectionEyebrow">DISCOVER</div><h2 id="sectionTitle">多源影视发现</h2></div><span id="resultCount" class="muted"></span></section>
 <div id="status" class="status">正在连接公开影视目录…</div><section id="movieGrid" class="movie-grid"></section>
