@@ -1,8 +1,8 @@
 const IA="https://archive.org/advancedsearch.php";
 const COMMONS="https://commons.wikimedia.org/w/api.php";
+const $=id=>document.getElementById(id);
 const grid=$("movieGrid"),statusEl=$("status"),countEl=$("resultCount"),titleEl=$("sectionTitle"),playerLayer=$("playerLayer"),video=$("video");
 let deferredInstall=null,currentQuery="",currentKind="all",currentPage=1,lastResults=[],activeItem=null;
-const $=id=>document.getElementById(id);
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function setStatus(s){statusEl.textContent=s;statusEl.hidden=false}
 function readStore(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}}
