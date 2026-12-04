@@ -21,7 +21,7 @@ function makeCard(d){
 }
 async function tmdbSearch(q,page){
  const token=key();if(!token||!q)return [];
- const url=new URL(TMDB+"/search/multi");url.searchParams.set("query",q);url.searchParams.set("language","zh-CN");url.searchParams.set("page",String(page));url.searchParams.set("include_adult","false");
+ const url=new URL(TMDB+(q?"/search/multi":"/trending/all/week"));if(q)url.searchParams.set("query",q);url.searchParams.set("language","zh-CN");url.searchParams.set("page",String(page));url.searchParams.set("include_adult","false");
  const r=await fetch(url,{headers:{Authorization:"Bearer "+token,accept:"application/json"}});if(!r.ok)throw Error("TMDB 搜索失败（HTTP "+r.status+"）");
  const data=await r.json();return (data.results||[]).filter(x=>["movie","tv"].includes(x.media_type)).map(x=>({...x,provider:"tmdb",title:tmdbTitle(x),year:tmdbYear(x),poster:posterUrl(x.poster_path),kindLabel:kindLabel(x)}))
 }
